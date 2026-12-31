@@ -1,6 +1,7 @@
-# 配合喊话（BetterTeamwork）0.1.0
+# 配合喊话（BetterTeamwork）0.1.1
 
-> 给《赛博排球》Steam 0.73.1 的原版人机配一个“提前开口”的队友：**第二次触球前约 0.3 秒**，用原版快捷气泡告诉你它这一下要**扣球**还是**传球**。
+> 给《赛博排球》**0.73.1 / 0.73.2（均实测）** 的原版人机配一个“提前开口”的队友：**第二次触球前约 0.3 秒**，用原版快捷气泡告诉你它这一下要**扣球**还是**传球**。  
+> 0.1.1 是 0.73.2 兼容性更新：触发/预测/气泡逻辑与 0.1.0 完全相同，只升版本号并更新配置、文档与 0.73.2 实测声明（见 [CHANGELOG.md](CHANGELOG.md)）。
 
 - 扣球 → **「我来」**（原版青色 `#92FFFF`）
 - 传球 / 垫传 / 高传 → **「进攻」**（原版红色 `#FF0000`）
@@ -36,14 +37,53 @@
 
 ---
 
-## 三、实测数字（真实 Steam 0.73.1）
+## 三、实测数字（0.73.1 九局主验证 + 0.73.2 六局兼容复验）
 
 ### 测试条件
 
-- 真实游戏：`D:/Steam/steamapps/common/Cyber Volleyball/game.exe`，日志自报 `version=0.73.1`，Godot 4.6.stable；`--headless --fixed-fps 60`；D 盘隔离的 APPDATA/LOCALAPPDATA。
-- 真实对局：默认 3v3 阵容（双方都是 二传 / 副攻 / 主攻，全 AI，无玩家操作）；每局 32000 物理帧（≈8.9 分钟对局时间）；发球/回合/换发/计分全部走原版逻辑，只把每局封顶分数调高以连续采样。
-- **9 局**：Normal / Hard / Apocalypse 各 3 局，共 288000 物理帧（80 分钟对局时间）；合计 1571 个“二触事件”（含副攻快球）。
-- 所有数字来自这 9 局里 **Mod 实际发出的气泡**（`TCV|CALL`）+ 引擎同一帧的触球事件（`on_player_atk` / `on_player_dig`）。
+- **0.73.1（3.1–3.6 节，主验证/标定口径）**：真实 Steam PC 可执行文件 `D:/Steam/steamapps/common/Cyber Volleyball/game.exe`，日志自报 `version=0.73.1`，Godot 4.6.stable；`--headless --fixed-fps 60`；D 盘隔离的 APPDATA/LOCALAPPDATA。
+- **0.73.2（3.0 节，兼容复验）**：官方 Android v0.73.2 APK 的恢复源码 `cybervolley0732`（`Game.version=0.73.2`）+ 仅补 Windows Steam 插件的副本 `cybervolley0732_pc`，用 Godot 4.6 Windows 无头工程运行（`--headless --fixed-fps 60`，最小启动场景只加载官方 `base_map.tscn` 并复用原版 `ModLoader` 加载本 Mod）；**不是 Android 真机、也不是 Steam 0.73.2 客户端**（Steam 现行仍为 0.73.1）。
+- 真实对局：默认 3v3 阵容（双方都是 二传 / 副攻 / 主攻，全 AI，无玩家操作）；发球/回合/换发/计分全部走原版逻辑，只把每局封顶分数调高以连续采样。
+- **0.73.1：9 局**（Normal / Hard / Apocalypse 各 3 局，每局 32000 物理帧，共 288000 帧 = 80 分钟对局时间；1571 个二触事件含副攻快球）。**0.73.2：6 局**（Normal / Hard / Apocalypse 各 2 局，每局 16000 物理帧，共 96000 帧 = 26.7 分钟对局时间；506 个二触事件含副攻快球；另有各 9000 帧的 BQC 气泡/弹幕共存小样、生命周期探针与首轮 3000 帧冒烟）。
+- 所有数字来自 **Mod 实际发出的气泡**（`TCV|CALL`）+ 引擎同一帧的触球事件（`on_player_atk` / `on_player_dig`）。
+
+### 3.0 0.73.2 兼容复验（0.1.1 新增）
+
+**为什么不用改代码**：逐文件哈希对比 0.73.1 → 0.73.2，本 Mod 依赖的接口全部同哈希或仅追加无关内容——`player_message.gd`、`one_fast_message_button.gd`、`player_message_label.gd`、`player_state.gd`、`action_node.gd`、`MainAtker.gd`、`SubAtker.gd`、`SecondAtker.gd`、`ball.gd`、`ball_state.gd`、`Unit.gd`、`ModLoader.gd`、`GameFlow.gd`、`GameCanvs.gd/.tscn`（含快捷消息颜色 `我来 #92FFFF` / `进攻 #FF0000`）、三角色 `.tres` 均与 0.73.1 相同；`Game.gd` 仅版本号；`player.gd` 只改装饰透明度/受击压暗、弹反门槛（1500→2000）与 no_parry、后排跳区 helper/同步；`team.gd` 只在文件末尾追加 `no_parry_zone_percent()` / `is_in_no_parry_zone()`，`pass_ball_player` 等字段未动；`PlayerManager.gd` 只改装饰透明度。本 Mod 不引用任何被改接口；静态核对记录见证据 `static_diff_0731_0732.txt`。
+
+**0.73.2 实测（最终 0.1.1 包体，真实 0.73.2 源码工程）**：
+
+| 指标 | 0.73.2 六局实测 | 对照：0.73.1 九局 |
+|---|---:|---:|
+| 对局/帧数 | 6 局（N/H/A 各 2）× 16000 帧 = 96000 帧（26.7 分钟） | 9 局（各 3）× 32000 帧 = 288000 帧（80 分钟） |
+| 可判定二触机会 → 气泡 | 452 → **293 条**（159 次沉默） | 1381 → 876 条（505 次沉默） |
+| **喊话正确率** | **257 / 293 = 87.7%** | 766 / 876 = 87.4% |
+| 「我来」正确率 | 32 / 46 = **69.6%**（内容反 7、喊错人 7） | 112 / 148 = 75.7% |
+| 「进攻」正确率 | 225 / 247 = **91.1%**（内容反 10、喊错人 12） | 654 / 728 = 89.8% |
+| 分难度正确率（N / H / A） | 82.0%（82/100）/ 85.1%（74/87）/ 95.3%（101/106） | 84.4% / 86.7% / 91.2% |
+| 分说话人（主攻 / 二传 / 副攻快球） | 60/77=77.9% / 180/195=92.3% / 17/21=81.0% | 81.2% / 90.6% / 84.9% |
+| 提前量：全部气泡均值（n=274） | **0.286 s**（17.14 帧），SD 0.192 s（11.54 帧），中位 16 帧 | 0.288 s（17.29 帧），SD 0.204 s |
+| 提前量：正确气泡均值 / 0.3±0.1s | **0.283 s / 84.0%**（n=257）；全部气泡 82.8%（227/274） | 0.281 s / 81.5%；全部 80.7% |
+| 提前量 p10 / p25 / p75 / p90 / max | 11 / 13 / 19 / 20 / 166 帧（0.183 / 0.217 / 0.317 / 0.333 / 2.767 s） | 11 / 13 / 19 / 21 / 144 帧 |
+| 「我来」/「进攻」均值 | 0.268 s / 0.289 s（n=39 / 235） | 0.247 s / 0.296 s |
+| 气泡节点检查（文字/颜色/+30 帧 alpha>0.9） | 每局 100%（51/51、49/49、46/46、41/41、53/53、53/53，合计 293/293） | 每局 100%（合计 876/876） |
+| `should_sync_message` 残留 / 帧 | **0** | 0 |
+| Mod 相关 `SCRIPT ERROR / Parse Error / Invalid` | **0**（每局仅 1 条最小启动宿主自带的原版后台教程基线报错，见下） | 0 |
+| 参考实现逐条一致（同帧/同说话人/同文案/同原因） | 288 / 293（3 条同一文案的模型概率差：0.983 vs 0.986、0.980 vs 0.984、0.972 vs 0.964，均在 0.97 上下的门限附近；2 条 Mod 侧发出而参考实现未发，均为「进攻」forecast、概率 0.943 / 0.915 贴门限） | 870 / 876（6 条为 1 帧或 <0.01 概率边界差） |
+
+0.73.2 事件口径（每个真实二触事件前 2 秒内最后一次气泡；合计 506 个二触事件）：主攻二触传球 98 → 正确「进攻」54（55.1%）、内容反 3、错人 5、静默 36；主攻二触扣球 18 → 正确「我来」6（33.3%）、内容反 5、错人 1、静默 6；二传二触传球 236 → 正确 175（74.2%）、内容反 5、错人 4、静默 52；二传二触扣球 31 → 正确 9（29.0%）、内容反 5、错人 1、静默 16；副攻二触快球 122 → 正确「我来」17（13.9%）、错人 24、静默 81；副攻二触非扣 1 → 静默 1。
+
+**0.73.2 上的其它验证**：
+
+- **生命周期/门控**（`lifecycle_0732`，真实 0.73.2 工程）：**33 PASS / 0 FAIL**（reset 停发+收气泡、重载新实例恢复、is_stop / is_online_game_started / is_starting_set / is_in_setting / time_scale=0 门控、uninstall 无残留）。
+- **与 BetterQuickChat 2.2.2 共存**（0.73.2，各 9000 帧，最终 0.1.1 包体）：气泡模式 47 次判定→24 条气泡 24/24 正常、sync 0；弹幕模式 54 次判定→27 条实际消息，27/27 命中 BQC 弹幕层、sync 0（原生气泡被 BQC 隐藏属其行为）。
+- **宏观行为分布（有 Mod，0.73.2 六局 96000 帧）**：扣球类事件 22.9 次/分、垫/传类事件 20.8 次/分、回合结束 4.54 次/分、扣:垫 1.10（0.73.1 九局：23.9 / 19.5 / 4.62 / 1.23）。0.73.2 只跑了 1500 帧无 Mod 基线（用于定位宿主报错），没有足够的无 Mod 分布样本，因此这一项在 0.73.2 只有有 Mod 一侧。
+- **最小启动宿主的已知基线报错**：`LevelManager` 自动加载时会在后台启动原版 `发球教程.gd`，因无对应关卡玩家而在启动瞬间报 1 条 `Invalid access to property or key 'on_player_move' on a base object of type 'Nil'`（`res://Scene/Level/Scripts/发球教程.gd:100`）。**不装 BetterTeamwork 的基线运行同样出现这 1 条**；不来自本 Mod，也不发生在真实 Steam 客户端（0.73.1 九局日志中该错误为 0）。
+- **D 规则（原版二触扣/传判定式）在 0.73.2 仍然成立，但 0.3 秒前直接预测一样不可靠**：0.73.2 六局 367 个主攻/二传指定二触事件中，触球前 1 帧用原版公式判断：TP36 / FP1 / FN13 / TN317，准确率 96.2%（0.73.1 标定 8 局为 96.4%）；触球前 18 帧直接判断：准确率 76.6%、扣球召回 34.7%、精确率 23.9%（0.73.1 标定 8 局：78.3% / 43.8% / 31.3%）。触球前 1 帧的 13 条漏判里 12 条是二传、11 条在 E-1 帧 `is_block=1`（球在网带/拦网区），是拦网/弹反后的连续 `on_player_atk(Normal/Kill)`（hit_times 很快变成 2），另有 2 条为球高/离网边界差（`by` 略低于 200px、或 `web_dis` 略超 200px 且 `eblk=1`），1 条误报（预测扣、实际 Defend）。这类连续触球不是 `second_ball()` 的“二传/主攻选择扣还是传”，在两个版本里都存在；且 0.73.2 样本仅 49 个扣球事件（主攻 18 + 二传 31），差异不足以说明版本行为变化。`action_node.gd`/`MainAtker.gd`/`SubAtker.gd` 与 0.73.1 同哈希也支持这一结论。
+
+**0.73.2 与 0.73.1 数字差异说明**：整体正确率 87.7% vs 87.4%、提前量均值 0.286 s vs 0.288 s，几乎重合；差异在 6 局小样本的波动范围内（0.73.2 共 6 局 293 条、每局 16000 帧，0.73.1 共 9 局 876 条、每局 32000 帧；难度占比同为 Normal / Hard / Apocalypse 各 1/3；0.73.2 的「我来」只有 46 条，Apocalypse 的「我来」仅 6 条）；**没有观察到兼容性回归**。0.73.2 的 Apocalypse 弹反门槛由 1500 提到 2000，只影响弹反/防守类触球，不改变二触扣/传判定式；本 Mod 不预测弹反类事件。0.73.2 的提前量分布比 0.73.1 多一个长尾点：最远 166 帧（2.77 s，一条「进攻」forecast），其余分位点（p10–p90 为 11–20 帧 vs 0.73.1 的 11–21 帧）基本一致。
+
+### 3.1 总体（0.73.1 九局主验证）
 
 **口径**（很重要）：
 
@@ -194,17 +234,19 @@ Apocalypse 的「我来」只有 20 条样本（该难度下二触扣球更多�
 ### 只在本机
 
 - 本 Mod **不发任何网络包**、不碰网络协议、不调用任何同步/RPC 接口。
-- 原版 `ServerProcessor` 是否把 `player_message` 放进同步包只看 `should_sync_message`；本 Mod 在每次写气泡后都把它置 `false`（包括 BQC 弹幕模式下补发 `on_message_change` 后立刻清掉）。9 局验证每一帧检查所有球员的该标记，**0 次残留**。
-- **联机对局不启用**：`Game.is_online_game_started == true` 时整个 Mod 不触发（已单测门控）。所以其他玩家**看不到**这些喊话；它不是“联机可见”的快捷消息，也不会冒充原版联机快捷消息。0.1.0 没有做联机实测，也没有做“让其他人也看到”的功能。
+- 原版 `ServerProcessor` 是否把 `player_message` 放进同步包只看 `should_sync_message`；本 Mod 在每次写气泡后都把它置 `false`（包括 BQC 弹幕模式下补发 `on_message_change` 后立刻清掉）。0.73.1 九局 + 0.73.2 六局验证每一帧检查所有球员的该标记，**0 次残留**。
+- **联机对局不启用**：`Game.is_online_game_started == true` 时整个 Mod 不触发（已在 0.73.1/0.73.2 单测门控）。所以其他玩家**看不到**这些喊话；它不是“联机可见”的快捷消息，也不会冒充原版联机快捷消息。0.1.0/0.1.1 没有做联机实测，也没有做“让其他人也看到”的功能。
 
 ### 与 BetterQuickChat（BQC）共存
 
-本机 BQC 2.2.2 实测（真实 0.73.1，三局各 14000 帧）：
+本机 BQC 2.2.2 实测（0.73.1 与 0.73.2）：
 
 | 场景 | 结果 |
 |---|---|
-| BetterTeamwork + BQC **气泡模式**（BQC 默认） | 64 条喊话、43 条实际气泡：气泡 43/43 文字/颜色/透明度正常，`should_sync_message` 0 残留；BQC 的按钮自定义/排布不受影响。 |
-| BetterTeamwork + BQC **弹幕模式**（`user://BetterQuickChat.json`: `mode=danmaku`, `alpha=0.60`, `filter_non_original=false`） | 73 条喊话、44 条实际消息：BQC 隐藏原生气泡（BQC 自身行为，所以本 Mod 的气泡检查 0/44 属预期），44/44 条都在 BQC 弹幕层生成“球员名：我来/进攻”的弹幕；`should_sync_message` 0 残留。首次弹幕联调（`w_bqc2`）曾因原版 `message_change()` 把 `should_sync_message` 置 true 而出现 41 次残留（每条弹幕 1 次），最终版在该信号后立刻清零并复测 0 次（`w_bqc2b`）。 |
+| 0.73.1 + BQC **气泡模式**（BQC 默认，14000 帧） | 64 条喊话、43 条实际气泡：气泡 43/43 文字/颜色/透明度正常，`should_sync_message` 0 残留；BQC 的按钮自定义/排布不受影响。 |
+| 0.73.1 + BQC **弹幕模式**（`user://BetterQuickChat.json`: `mode=danmaku`, `alpha=0.60`, `filter_non_original=false`，14000 帧） | 73 条喊话、44 条实际消息：BQC 隐藏原生气泡（BQC 自身行为，所以本 Mod 的气泡检查 0/44 属预期），44/44 条都在 BQC 弹幕层生成“球员名：我来/进攻”的弹幕；`should_sync_message` 0 残留。首次弹幕联调（`w_bqc2`）曾因原版 `message_change()` 把 `should_sync_message` 置 true 而出现 41 次残留（每条弹幕 1 次），最终版在该信号后立刻清零并复测 0 次（`w_bqc2b`）。 |
+| 0.73.2 + BQC **气泡模式**（9000 帧，最终 0.1.1 包体） | 47 次判定→24 条气泡：气泡 24/24 正常，sync 0（`g_bqc1`）。 |
+| 0.73.2 + BQC **弹幕模式**（9000 帧，同一份 danmaku 配置，最终 0.1.1 包体） | 54 次判定→27 条实际消息：BQC 弹幕层命中 27/27，sync 0，原生气泡被 BQC 隐藏属预期（`g_bqc2`）。 |
 
 - 弹幕模式下本 Mod 需要触发 BQC 的 `on_message_change` 钩子（BQC 靠它生成弹幕），所以会检测 BQC 节点及其 `_mode=="danmaku"` 状态；气泡模式下不触发。BQC 的弹幕样式/不透明度/轨道/过滤由 BQC 自己控制；`filter_non_original=true` 时“我来/进攻”属于原版快捷消息，不会被 BQC 过滤。
 - 若 BQC 弹幕不透明度设得很低（默认 0.10），看起来会很淡——那是 BQC 的设置，不是本 Mod 的气泡透明度。
@@ -214,12 +256,12 @@ Apocalypse 的「我来」只有 20 条样本（该难度下二触扣球更多�
 
 ## 七、已知限制（请先看这一节）
 
-1. **只测了 Steam 0.73.1**。0.73.0 的 `action_node.gd` / `MainAtker.gd` / `SubAtker.gd` 与 0.73.1 有差异（0.73.1 新增了副攻跟随起跳快攻、主攻/副攻按传球类型的目标判定等，本 Mod 的预测规则是按 0.73.1 源码与实测标定的）；**0.73.0 未实测，不保证表现一致**。手机版未测。
-2. **没有真实 GUI 截图，也没有人工看屏验证**。所有证据来自真实 0.73.1 引擎的 `--headless --fixed-fps 60` 对局：探测 Mod 在真实场景树里读取 `PlayerMessage` 节点（`text/message/color/modulate.a/visible`）与引擎触球事件日志。封面为原创排版示意（不是伪造的游戏截图）。真实有窗口运行时的观感（字体大小/位置与其它 UI 的遮挡）未人工确认。
-3. **预测准确率有限**：整体 87.4%，「我来」75.7%，「进攻」89.8%；主攻二触扣球只有 38.7% 的事件能听到正确的「我来」（22.7% 听到反的「进攻」，36% 静默）。原因见 3.6：很多扣球条件到触球前 0.1–0.2 秒才成立，0.3 秒前本质上不可确定；本 Mod 不硬报，所以静默多、错报少一些。
-4. **副攻快球覆盖很弱**：401 次副攻二触快球只有 46 次（11.5%）由副攻提前喊中；其余多数静默或被主攻/二传的气泡“抢话”，这是归属模型置信度门限导致的，也是 v0.1.0 最明显的缺口之一。
-5. **三触扣球、后排攻、发球、一传/拦网/救球未覆盖**，这些场景不出声；不是“漏发 bug”，是 0.1.0 主动不报。
-6. **提前量不是精确 0.3 秒**：均值 0.288 s、中位 0.267 s，8 成在 0.3±0.1 s，但有 9% 的长尾（最远提前 2.4 秒）及快球偏短（中位 0.2 秒）。这是基于接近速度估计的固有波动。
+1. **实测版本是 0.73.1 与 0.73.2**。0.73.1：真实 Steam PC 可执行文件，9 局 32000 帧为主验证/标定口径；0.73.2：官方 Android APK 恢复源码 + 仅补 Windows Steam 插件的副本，用 Godot 4.6 Windows 无头工程跑 6 局 16000 帧 + 生命周期 + BQC 共存，**不是 Android 真机、不是 Steam 0.73.2 客户端**。0.73.0 的 `action_node.gd` / `MainAtker.gd` / `SubAtker.gd` 与 0.73.1 有差异（0.73.1 新增了副攻跟随起跳快攻、主攻/副攻按传球类型的目标判定等），**0.73.0 未实测，不保证表现一致**。手机真机未测。
+2. **没有真实 GUI 截图，也没有人工看屏验证**。所有证据来自无头对局：探测 Mod 在真实场景树里读取 `PlayerMessage` 节点（`text/message/color/modulate.a/visible`）与引擎触球事件日志；0.73.2 在最小启动宿主里由原版 `LevelManager` 自动跑后台 `发球教程` 会额外留下 1 条与 Mod 无关的基线报错（无 Mod 基线同样出现）。封面为原创排版示意（不是伪造的游戏截图）。真实有窗口运行时的观感（字体大小/位置与其它 UI 的遮挡）未人工确认。
+3. **预测准确率有限**：0.73.1 九局整体 87.4%，「我来」75.7%，「进攻」89.8%；0.73.2 六局整体 87.7%，「我来」69.6%，「进攻」91.1%。0.73.1 主攻二触扣球只有 38.7% 的事件能听到正确的「我来」（22.7% 听到反的「进攻」，36% 静默）；0.73.2 主攻二触扣球 18 次里 6 次正确（33.3%，5 次反 27.8%，6 次静默 33.3%，样本很小）。原因见 3.6：很多扣球条件到触球前 0.1–0.2 秒才成立，0.3 秒前本质上不可确定；且统计里的 `on_player_atk(Normal/Kill)` 还包含拦网/弹反后的连续触球（不是二触选择）。本 Mod 不硬报，所以静默多、错报少一些。
+4. **副攻快球覆盖很弱**：0.73.1 401 次副攻二触快球只有 46 次（11.5%）由副攻提前喊中；0.73.2 122 次里 17 次（13.9%）；其余多数静默或被主攻/二传的气泡“抢话”，这是归属模型置信度门限导致的，仍是本版本最明显的缺口之一。
+5. **三触扣球、后排攻、发球、一传/拦网/救球未覆盖**，这些场景不出声；不是“漏发 bug”，是 0.1.x 主动不报。
+6. **提前量不是精确 0.3 秒**：0.73.1 均值 0.288 s、中位 0.267 s；0.73.2 均值 0.286 s、中位 0.267 s；两版均约 8 成在 0.3±0.1 s，但有长尾（0.73.1 最大 2.4 秒，0.73.2 最大 2.77 秒）及快球偏短（0.73.2 仅快球来源 17 条均值 0.202 s、中位 12 帧 0.2 秒；0.73.1 中位 0.20 秒）。这是基于接近速度估计的固有波动。
 7. **只覆盖默认三人队与主攻/二传二触 + 副攻快球**；其它角色（Shooter/Eater/Builder 等）不触发；玩家操控的角色不触发。换人/阵容变化后若 `pass_ball_player` 是其他角色，同样不触发。
 8. **config 的 `lead_time_seconds` 只标定了 0.3**；自定义文案不影响模型，但会影响可读性（截 5 字）。BQC 的弹幕过滤只认原版 5 条文案，改文案后若在 BQC 里开了“屏蔽非原版”会被过滤——这是 BQC 的行为。
 9. **联机未启用、未实测**；若在联机房间当房主，AI 人机仍然不会喊（门控直接跳过），这是为了绝对不发同步包的保守选择。
@@ -229,29 +271,38 @@ Apocalypse 的「我来」只有 20 条样本（该难度下二触扣球更多�
 
 ## 八、证据与复跑
 
-- 原始日志、探针脚本、分析脚本、截图（封面源图）与汇总：`D:/dsh-data/bot-workspace/mod_projects/BetterTeamwork_0.1.0_evidence/`；工作副本与全部中间采样在 `D:/dsh-data/cybervolley-collection/_teamcall_probe/`。
-- 证据目录里的文件：
-  - `TEST_SUMMARY.md` / `final_metrics.json` / `verify_metrics.json` / `coverage_last.json`：上面所有数字的机读结果。
-  - `runs/a_*/game.out.gz`：9 局最终验证的完整引擎日志（gzip；未压缩每局约 46 MB，原始文件在 `_teamcall_probe/runs/`；含每一帧 `TCD|F` 快照、每个触球 `TCD|E`、每条 Mod 气泡 `TCV|CALL`、每 30/200/240/288 帧的气泡状态 `TCV|BUBBLE`、`TCD|SUMMARY`）。
-  - `runs/lifecycle_final/game.out.gz`、`runs/w_bqc1b/game.out.gz`、`runs/w_bqc2b/game.out.gz`、`runs/cfg_test/game.out.gz`：生命周期、BQC 气泡/弹幕共存、自定义配置的日志。
-  - `probes/`：`verify_probe.gd`、`lifecycle_probe.gd`、`survey_probe.gd`（纯观测，不改游戏）；`tools/`：打包、参考实现、阈値标定、指标脚本与发布脚本；`data/`：8 局离线标定采样缓存与拟合模型参数。
-  - `mod_files/`：与最终发布逐字节相同的 5 个文件 + `BetterTeamwork.zip`；`release_betterteamwork_010_final.json`：远端/本地镜像校验结果。
-  - `analysis_notes.md`：开发过程中的机制核对（如 `hit_times` 延迟自增的分类修正、网带区几何、翻转样本）。
-- 复跑一局（在 `D:/dsh-data/cybervolley-collection/_teamcall_probe` 下）：
+- 原始日志、探针脚本、分析脚本与汇总：**0.1.1 的 0.73.2 兼容证据**在 `D:/dsh-data/bot-workspace/mod_projects/BetterTeamwork_0.1.1_evidence/`；**0.1.0 的 0.73.1 九局主验证证据**仍在 `.../BetterTeamwork_0.1.0_evidence/`（未改动，0.1.1 证据目录也带了 0.73.1 的机读结果）。工作副本与全部中间采样在 `D:/dsh-data/cybervolley-collection/_teamcall_probe/`（0.73.2 为 `runs_0732/`、`proj_0732/`）。
+- `BetterTeamwork_0.1.1_evidence/` 里的文件：
+  - `TEST_SUMMARY.md` / `final_metrics_0732.json` / `verify_metrics_0732.json` / `verify_analyze_0732.log`：0.73.2 全部数字；`final_metrics.json` / `verify_metrics_0731.json` / `coverage_last.json`：0.73.1 九局主验证机读结果。
+  - `runs_0732/g_*/game.out.gz`：0.73.2 六局（N/H/A 各 2 × 16000 帧）完整引擎日志（gzip；含每帧 `TCD|F`、触球 `TCD|E`、气泡 `TCV|CALL`、气泡节点检查 `TCV|BUBBLE`、`TCD|SUMMARY`）；`runs_0732/lifecycle_0732/`、`runs_0732/g_bqc1/`、`runs_0732/g_bqc2/`：0.73.2 生命周期、BQC 气泡/弹幕共存日志；`runs_0732/smoke32_nomod/`：无 Mod 的基线（证明后台教程报错与本 Mod 无关）。
+  - `runs_0731/r_011_0731/`：最终 0.1.1 包体在 Steam 0.73.1 的回归小样；`runs_0731/` 的 0.73.1 九局完整日志在 0.1.0 证据目录。
+  - `static_diff_0731_0732.txt`：0.73.1→0.73.2 依赖文件哈希、`player.gd`/`team.gd` 变更行、API 核对、`cybervolley0732_pc` 组成（仅多 3 个 Windows Steam DLL）。
+  - `probes/`：`verify_probe.gd`、`lifecycle_probe.gd`、`tc_boot.gd/.tscn`（0.73.2 最小启动宿主）；`tools/`：`run_0732_probe.py`、`run_game.py`、参考实现、指标脚本、打包/发布脚本；`data/`：`final_metrics_*.json`、模型参数/缓存等。
+  - `mod_files/`：与最终发布逐字节相同的 5 个文件 + `BetterTeamwork.zip`；`release_betterteamwork_011_final.json`：远端/本地镜像校验结果。
+- 复跑（在 `D:/dsh-data/cybervolley-collection/_teamcall_probe` 下）：
 
 ```powershell
 $py = "C:\Users\ASUS\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe"
+# 0.73.1（Steam 真实可执行文件；需 --mods BetterTeamwork）
 & $py tools\run_game.py my_run --mods BetterTeamwork --probe verify_probe.gd --frames 32000 --timeout 900 --diff 5
 & $py tools\build_cache.py runs\my_run
 & $py tools\verify_analyze.py my_run --dump
+# 0.73.2（隔离的 0.73.2 恢复源 Godot 工程副本 proj_0732，由 tools/tc_boot.tscn 启动并调用原版 ModLoader）
+& $py run_0732_probe.py my_run32 --frames 16000 --timeout 900 --diff 5
+& $py tools\build_cache.py runs_0732\my_run32
+& $py tools\verify_analyze.py my_run32 --dump
+# 0.73.2 生命周期 / BQC 共存
+& $py run_0732_probe.py my_life32 --probe lifecycle_probe.gd --frames 16000 --timeout 500 --diff 1
+& $py run_0732_probe.py my_bqc1 --mods BetterTeamwork,BetterQuickChat --frames 9000 --timeout 500 --diff 1
+& $py run_0732_probe.py my_bqc2 --mods BetterTeamwork,BetterQuickChat --frames 9000 --timeout 500 --diff 1 --bqc-json bqc_danmaku.json
 ```
 
-  `--diff 1/2/5` 对应 Normal/Hard/Apocalypse。`run_game.py` 只写 D 盘的 `_teamcall_probe/runs/<name>/AppData`，不碰真实用户目录。探针 `verify_probe.gd` 会同时写入 `TCV|CALL` 事件（供分析）并检查气泡节点；它不是发布物，不会随 Mod 安装。
+  `--diff 1/2/5` 对应 Normal/Hard/Apocalypse。两套启动器都只写 D 盘隔离目录，不碰真实用户目录。探针 `verify_probe.gd` 会同时写入 `TCV|CALL`（供分析）并检查气泡节点；它不是发布物，不会随 Mod 安装。
 
 ---
 
 ## 九、版本
 
-- 当前版本 **0.1.0**（2026-12-31）；变更见 [CHANGELOG.md](CHANGELOG.md)。
+- 当前版本 **0.1.1**（2026-12-31）：0.73.2 兼容性更新（仅版本号/文档/配置；逻辑与 0.1.0 相同）；变更见 [CHANGELOG.md](CHANGELOG.md)。0.1.0 归档在 `mods/_archive/BetterTeamwork_0.1.0_20261231/`。
 - 作者：CPY；许可：仅供《赛博排球》模组使用与个人学习，不包含游戏本体资源。预测模型参数来自本机真实 0.73.1 对局的只读采样，随 Mod 一并分发。
 - 致谢：BetterQuickChat 作者（弹幕共存接口按其当前实现适配）；本机测试设施 `_bcpc_073_lab`（隔离启动方式）。

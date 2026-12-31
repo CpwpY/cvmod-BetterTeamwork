@@ -1,5 +1,21 @@
 # 更新日志 / CHANGELOG
 
+## 0.2.0 — 2026-12-31
+
+**联机支持**：房主（权威端）装本 Mod，即把房主自己队伍 AI 的喊话气泡通过**原版可靠同步包**带给全房间；房主没装时，装了本 Mod 的非房主客户端可在自己本机做本地回退预测（只在本机显示）；两边都装时以房主同步为准、非房主回退自动暂停不重复。离线触发/预测/气泡逻辑与 0.1.1 **完全相同**（同一套常数、模型与 0.3 秒时序）。
+
+- **没有自定义网络包/新协议**：仅复用原版 `player_message.should_sync_message` → `ServerProcessor.build_player_reliable_data()`（权威端遍历双方球员，把 `msg={message,color}` 打进 30Hz 权威可靠包并清标记）→ 客户端 `_apply_player_sync()` 写远端 AI 的 `player_message.message/color` → 原版气泡。客户端自己的可靠包只处理 `cur_player`，实测未回传任何远端 AI 的 `msg`。
+- **权威端（房主/主机）**：`online_mode`: `own`（默认，只报自己真正占着房间槽位的队伍：`Game.cur_player` 必须 `state==Player && is_local` 且 `room_heroes[team*1000+slot].player_id == peer_id`；观战/没选人静默）/ `all`（两队都报，适合观战/直播）/ `off`（联机关闭）。发言球员必须 `is_local`、`state==AI`、`action_node.ai_enabled`；`_say()` 在权威端把 `should_sync_message=true`，由原版打包后清回 false（不重复发、可靠通道负责重传）；每机会最多一条不变。
+- **非房主客户端本地回退**（新配置 `online_client_fallback`，默认 `true`）：非权威端用同步来的球/球员状态跑同一套 0.3 秒预测，只给自己队伍的远端 AI（`is_local==false && state==AI`，不依赖 `ai_enabled`）写本机 `PlayerMessage`，自驱动淡入淡出，`should_sync_message` 始终 `false`，不发任何网络包；观战/无主队静默。客户端自己的 `online_mode: off` 关闭联机功能，`online_client_fallback: false` 只关闭回退；房主的 `online_mode` 设置不影响客户端回退。
+- **共存/去重（两边都装）**：客户端每帧看自己队伍远端 AI 的 `player_message.should_sync_message`（本 Mod 自己写回退时恒 false；只有房主同步的 `msg` 经原版 `message_change()` 会置 true）→ 锁存暂停本地回退（本局不再生成），并把被同步接管的那只本地气泡从自驱动列表移除、交给原版 tween；结束/重开/重载重置锁存。房主 `own` 且房主与客户端分属两队时，房主同步报房主队、客户端回退报客户端队，两边互不重叠可同时工作。首条同步到达前，客户端回退可能先本地发了一条（实时 LAN 实测重复/冲突数字见 README 二·五与证据 `fb_summary_0732.json`）。
+- 修复/注意：`Game.cur_player` 在原版教学/演示流程里可能被临时赋值（非本机真正占槽），本 Mod 一律以房间槽位归属判定“自己的队伍”；`Game.in_replay_session` / `ServerProcessor.is_replay` 时不启用。
+- **实测（真实双实例 LAN/ENet 回环，以及离线回归；详见 README 与 `BetterTeamwork_0.2.0_evidence/`）**：
+  - 0.73.2 恢复源工程 · 真实双实例（同机两个 Godot 进程，ENet 127.0.0.1 建房/加入；`--fixed-fps 60` 与实时两种运行方式）：房主装/客户端不装、房主装/客户端装、房主不装/客户端装（本地回退）、房主 `all`/`off`、观战、同队/异队、结束→重新选人→重开、BQC 2.2.2 弹幕/气泡模式。
+  - 0.73.2 离线回归（`r_020_0732`，16000 帧）：75 机会→42 条、36 正确（85.7%）；气泡 42/42、`should_sync_message` 残留 0。
+  - Steam 0.73.1 离线回归（`r_020_0731`，8000 帧）：37 机会→28 条、27 正确（96.4%）；气泡 28/28、残留 0、脚本错误 0。
+- **联机实测汇总**：19 个真实双实例 LAN/ENet 场景全部 PASS（`online_matrix_0732.md`）：房主独装/双方都装/仅客机装、own/all/off、观战、两队分属、结束重开、BQC 弹幕与气泡。房主端 `pkt_msg == calls`、`packed_ok == calls`、`dupes=0`、`unexpected=0`、`residual=0`、结束静默窗 0；客机 RX 与房主喊话逐条一致且颜色正确（原生气泡相位检查全过）；客机回传 `msg` 0 条；仅客机装时房主端可见气泡 0 帧、客机本地回退 24 条与主机实际触球配对 24/24、类型一致 22/24（仅房主不装的 6 条 6/6），提前量中位 0.226 s、均值 0.244 s（比离线/房主端短约 40–60 ms）；双方都装且房主 `all` 覆盖客机队时锁存后回退 0 条，首条同步到达前重复 3 次（同文案，3/10 次房主同步事件；重开两局 0 次）；离线回归 0.73.2 42 条/85.7%、Steam 0.73.1 28 条/96.4%，气泡与同步残留 0。
+- **未测/限制**：联机实测只在 0.73.2 恢复源工程的 LAN/ENet 回环双进程上做过，**不是 Steam 大厅/公网/跨机/Android 真机**；Steam 0.73.1 只做了离线回归（本机单账号无法开 Steam 大厅；0.73.1 的 `ServerProcessor`/`Local`/`Net`/`NetMessages`/`player_message` 与 0.73.2 同源码或仅差 backRowJumpZone 同步字段，`msg` 同步路径逐行一致）。非房主回退只能自己看到（非房主无法用原版可靠包把 AI 气泡同步给别人；要让全房间看到必须房主装）。客户端回退基于 30Hz 同步状态，实测提前量比离线/房主端略短（约 0.22–0.27 秒量级，实时 LAN）。客户端（非权威）远端 AI 的原生 `should_sync_message` 收到同步后保持 true 属原版行为，客户端不会回传；房主结束对局瞬间客户端正在淡出的原生气泡会暂停在淡出中（原版 fade tween 未忽略 time_scale）。
+
 ## 0.1.1 — 2026-12-31
 
 兼容《赛博排球》0.73.2（2026-12-28 发布的 Android 版恢复源码）的兼容性更新；**触发、预测与气泡逻辑与 0.1.0 完全相同，未改任何行为代码**，仅升版本号并更新配置/文档/封面。

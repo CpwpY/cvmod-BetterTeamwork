@@ -1,18 +1,28 @@
 extends Node
-## BetterTeamwork（配合喊话）0.1.1
-## 兼容《赛博排球》0.73.1 与 0.73.2（实测）；0.1.1 相对 0.1.0 仅版本号与文档/兼容声明更新，触发与预测逻辑未改。
+## BetterTeamwork（配合喊话）0.2.0
+## 兼容《赛博排球》0.73.1 与 0.73.2（离线 + 联机均由 0.73.2 恢复源工程实测；0.73.1 实测离线）。
 ## 《赛博排球》原版人机二触“传/扣”预告：
 ##   二触前约 0.3 秒，在将要触球的 AI 队友头顶用原版快捷气泡喊出：
 ##     扣球 -> “我来”     传球/垫传/高传 -> “进攻”
-## 纯本地显示：只读取比赛状态、只写原版 PlayerMessage 气泡（文本/颜色），
-## 不改 AI 字段、不改球/速度/冷却、不发网络包、不改网络协议；联机对局不启用。
+## 0.2.0 起支持联机（两种角色）：
+##   ① 权威端（房主/主机，ServerProcessor.is_authority_packing()）：正常预测；给 AI 写气泡时把原版
+##      player_message.should_sync_message 置 true，由原版 ServerProcessor 的可靠包把 msg（文字 + 颜色）带给全房间。
+##      默认只喊房主自己队伍（online_mode: own）；all=两队都喊（观战/直播）；off=联机关闭。
+##   ② 非房主客户端且房主没装/没发同步时：本地回退预测（online_client_fallback，默认开）——用同步来的球/球员状态
+##      给自己队伍的远端 AI 做同一套 0.3 秒预测，只在本机显示（should_sync_message 恒 false，不发任何网络包）。
+##      一旦收到房主同步来的本队 AI 喊话（远端 AI 的 player_message.should_sync_message==true），立即锁存暂停本地
+##      回退（本局不再生成），并把被同步接管的气泡交还原版 tween；新开一局/重连/重载后重置。
+## 离线行为与 0.1.x 完全相同：只写原版 PlayerMessage 气泡（文本/颜色/透明度），should_sync_message 恒为 false，
+## 不发网络包、不改 AI 字段/球/速度/冷却/随机数。
 ## 详见 README.md。
 
 signal callout_emitted(info: Dictionary)
 
 const MOD_TAG := "[BetterTeamwork]"
-const VERSION := "0.1.1"
+const VERSION := "0.2.0"
 const MAX_MESSAGE_LENGTH := 5
+const DEFAULT_ONLINE_MODE := "own"   # 权威端：own=只喊自己队伍；all=两队都喊（观战/直播）；off=联机关闭。客户端：off=关闭本地回退
+const DEFAULT_CLIENT_FALLBACK := true  # 非房主客户端本地回退预测（只在本机显示）
 
 const DEFAULT_MSG_SPIKE := "我来"
 const DEFAULT_MSG_PASS := "进攻"
@@ -57,6 +67,9 @@ var _lead_seconds := DEFAULT_LEAD_SECONDS
 var _lead_frames := 18
 var _msg_spike := DEFAULT_MSG_SPIKE
 var _msg_pass := DEFAULT_MSG_PASS
+var _online_mode := DEFAULT_ONLINE_MODE
+var _client_fallback := DEFAULT_CLIENT_FALLBACK
+var _host_sync_seen := false   # 本局是否已观察到房主同步来的本队 AI 喊话（锁存；离线/新开一局/重载时清零）
 var _headless := false
 
 var _tick := 0
@@ -86,7 +99,7 @@ func apply(mod_root: String) -> void:
 	set_process(true)
 	process_priority = 200
 	process_physics_priority = 200
-	print(MOD_TAG, " loaded v", VERSION, " lead=", _lead_seconds, "s (", _lead_frames, " frames) msgs=[", _msg_spike, "/", _msg_pass, "]")
+	print(MOD_TAG, " loaded v", VERSION, " lead=", _lead_seconds, "s (", _lead_frames, " frames) msgs=[", _msg_spike, "/", _msg_pass, "] online=", _online_mode, " client_fallback=", _client_fallback)
 
 
 func reset() -> void:
@@ -114,6 +127,7 @@ func _reset_runtime(clear_resolved: bool) -> void:
 	if clear_resolved:
 		_resolved_key = ""
 	_bubbles.clear()
+	_host_sync_seen = false
 
 
 func _process(delta: float) -> void:
@@ -154,6 +168,9 @@ func _clear_our_bubbles() -> void:
 			var pm: PlayerMessage = p.player_message
 			if pm != null and is_instance_valid(pm) and pm.text == str(_bubbles[id]["text"]):
 				pm.modulate.a = 0.0
+				# 停用/卸载时若还有本 Mod 置起、尚未被打包带走的同步标记，一并撤掉（只可能是权威端发起的；客户端原生标记不碰）
+				if pm.should_sync_message and (not Game.is_online_game_started or ServerProcessor.is_authority_packing()):
+					pm.should_sync_message = false
 	_bubbles.clear()
 
 
@@ -192,6 +209,8 @@ func _load_config(root: String) -> void:
 	_lead_seconds = DEFAULT_LEAD_SECONDS
 	_msg_spike = DEFAULT_MSG_SPIKE
 	_msg_pass = DEFAULT_MSG_PASS
+	_online_mode = DEFAULT_ONLINE_MODE
+	_client_fallback = DEFAULT_CLIENT_FALLBACK
 	if root == "":
 		return
 	var path := root.path_join("config.json")
@@ -214,7 +233,90 @@ func _load_config(root: String) -> void:
 		_msg_spike = PlayerMessage.clip(ms, MAX_MESSAGE_LENGTH)
 	if mp != "":
 		_msg_pass = PlayerMessage.clip(mp, MAX_MESSAGE_LENGTH)
+	var om := str(data.get("online_mode", DEFAULT_ONLINE_MODE)).strip_edges().to_lower()
+	if om == "own" or om == "all" or om == "off":
+		_online_mode = om
+	var raw_fb = data.get("online_client_fallback", DEFAULT_CLIENT_FALLBACK)
+	if raw_fb is bool:
+		_client_fallback = raw_fb
+	elif raw_fb is String:
+		_client_fallback = not (str(raw_fb).strip_edges().to_lower() in ["false", "0", "off", "no"])
 	_lead_frames = clampi(int(round(_lead_seconds * 60.0)), H_MIN_FRAMES, H_MAX_FRAMES)
+
+
+func _is_online_authority() -> bool:
+	# 联机权威端（房主/主机/本地权威）才生成喊话；与 ServerProcessor 打包判定同一条件。
+	return _online_mode != "off" and Game.is_online_game_started and Game.is_in_room and ServerProcessor.is_authority_packing()
+
+
+func _own_team_id() -> int:
+	# 房主“真正占着”的队伍：cur_player 必须有效、是联机场上单位，并且房间表里该槽位的 player_id == 本机 peer_id。
+	# 光看 Game.cur_player 不够：教学/演示等原版流程也可能临时给它赋值（例如开局前的后台发球教程）。
+	var cp: Player = Game.cur_player
+	if cp == null or not is_instance_valid(cp) or cp.team == null:
+		return 0
+	if cp.state != Player.State.Player or not cp.is_local:
+		return 0
+	if cp.slot_index < 1:
+		return 0
+	var gi: int = cp.team.id * 1000 + cp.slot_index
+	var hero: Dictionary = Game.room_heroes.get(gi, {})
+	if int(hero.get("player_id", -1)) != Game.peer_id:
+		return 0
+	return cp.team.id
+
+
+func _is_online_client_fallback() -> bool:
+	# 非房主客户端本地回退：房主没发同步（或没装）时，客户端用同步来的状态给自己队伍的远端 AI 做同一套预测，只在本机显示。
+	return _online_mode != "off" and _client_fallback and Game.is_online_game_started and Game.is_in_room and not ServerProcessor.is_authority_packing()
+
+
+func _online_active() -> bool:
+	if _online_mode == "off" or not Game.is_in_room:
+		return false
+	if ServerProcessor.is_authority_packing():
+		# 权威端：own（默认）只给房主自己所在队伍的 AI 喊话，观战/未上场保持沉默；all 两队都喊
+		if _online_mode == "all":
+			return true
+		return _own_team_id() != 0
+	# 非房主客户端：本地回退只报自己队伍；收到房主同步来的本队 AI 喊话后锁存暂停（本局不再生成）
+	if not _client_fallback:
+		return false
+	if _host_sync_seen:
+		return false
+	return _own_team_id() != 0
+
+
+func _team_allowed(team: Team) -> bool:
+	if not Game.is_online_game_started:
+		return true
+	if ServerProcessor.is_authority_packing() and _online_mode == "all":
+		return true
+	# 权威端 own 与非房主客户端回退：都只报自己真正占着槽位的队伍
+	return _own_team_id() == team.id
+
+
+func _check_host_sync_latch() -> void:
+	# 只在“非房主客户端、回退可能生效”时调用。观察本队远端 AI 的原生气泡：房主同步来的 msg 经原版
+	# ServerProcessor._apply_player_sync() 写 message 后，原版 message_change() 会把该球员的 should_sync_message 置 true；
+	# 本 Mod 自己写回退气泡时一律保持 false。因此本队任一远端 AI 的 should_sync_message==true ⇒ 房主同步已到。
+	# 处理：锁存暂停本地回退；若正在驱动的本地气泡被同步接管，立即放手（移出 _bubbles），交给原版 tween 显示。
+	var own := _own_team_id()
+	if own == 0:
+		return
+	for q in Game.players:
+		if q == null or not is_instance_valid(q) or q.team == null or q.team.id != own:
+			continue
+		if q.is_local or q.state != Player.State.AI:
+			continue
+		var qm: PlayerMessage = q.player_message
+		if qm == null or not is_instance_valid(qm):
+			continue
+		if qm.should_sync_message:
+			_host_sync_seen = true
+			var qid := q.get_instance_id()
+			if _bubbles.has(qid):
+				_bubbles.erase(qid)
 
 
 func _is_active() -> bool:
@@ -226,9 +328,7 @@ func _is_active() -> bool:
 		return false
 	if Game.is_starting_set:
 		return false
-	if Game.is_online_game_started:
-		return false
-	if Game.in_replay_session:
+	if Game.in_replay_session or ServerProcessor.is_replay:
 		return false
 	if Game.is_in_setting:
 		return false
@@ -240,6 +340,8 @@ func _is_active() -> bool:
 		return false
 	if not _headless and not DisplayServer.window_is_focused():
 		return false
+	if Game.is_online_game_started:
+		return _online_active()
 	return true
 
 
@@ -251,6 +353,11 @@ func _physics_process(_delta: float) -> void:
 	if _bqc_scan_tick >= 120 or _bqc == null or not is_instance_valid(_bqc):
 		_bqc_scan_tick = 0
 		_find_bqc()
+	# 联机锁存：离开联机对局（结束/退出/重开前）清零；非房主客户端每帧观察房主同步是否已到
+	if not Game.is_online_game_started:
+		_host_sync_seen = false
+	elif not ServerProcessor.is_authority_packing():
+		_check_host_sync_latch()
 	if not _is_active():
 		_ring.clear()
 		_ring_key = ""
@@ -275,16 +382,38 @@ func _physics_process(_delta: float) -> void:
 		_ring.clear()
 		_ring_key = ""
 		return
+	if not _team_allowed(team):
+		# 联机 own 模式：只报房主自己队伍的二触；对面队伍（以及 cur_player 丢失/换边中途）一律不生成
+		_ring.clear()
+		_ring_key = ""
+		return
 	var p: Player = team.pass_ball_player
 	if p == null or not is_instance_valid(p):
 		_ring.clear()
 		_ring_key = ""
 		return
-	if p.team != team or p.disabled or p.is_hit or not p.is_local:
+	# 离线 / 联机权威端：只预测本机模拟的球员（is_local）；非房主客户端回退：本队 AI 是权威端模拟后同步来的远端单位
+	# （is_local=false），只对这类远端 AI 预测。其余条件与离线一致。
+	var fb_client := _is_online_client_fallback()
+	if p.team != team or p.disabled or p.is_hit:
 		_ring.clear()
 		_ring_key = ""
 		return
-	if p.state != Player.State.AI or p.action_node == null or not p.action_node.ai_enabled:
+	if fb_client:
+		if p.is_local:
+			_ring.clear()
+			_ring_key = ""
+			return
+	elif not p.is_local:
+		_ring.clear()
+		_ring_key = ""
+		return
+	if p.state != Player.State.AI or p.action_node == null:
+		_ring.clear()
+		_ring_key = ""
+		return
+	if not fb_client and not p.action_node.ai_enabled:
+		# ai_enabled 是本机人机运行开关：离线/权威端照旧检查；非房主客户端对远端 AI 不依赖它（默认 true，但不应作为排除条件）
 		_ring.clear()
 		_ring_key = ""
 		return
@@ -388,19 +517,23 @@ func _say(speaker: Player, text: String) -> void:
 	var clipped := PlayerMessage.clip(text, MAX_MESSAGE_LENGTH)
 	# 只写原生气泡的文字/颜色/透明度：与原版快捷按钮相同的颜色与 0.5s 淡入-3s 保持-1s 淡出时序。
 	# 透明度由本 mod 每帧驱动，避免原版 message_change() 的异步 tween 在 4.5s 内重复喊话时互相覆盖。
+	# 离线：只在本机显示（原版 ServerProcessor 看 should_sync_message 决定是否放进联机同步包，离线保持 false）。
+	# 联机权威端：置 true，交给原版 ServerProcessor.build_player_reliable_data() 在下一拍把 msg（文字+颜色）打进
+	#   权威可靠包并自动清回 false；客户端由原版 _apply_player_sync() 写远端 AI 的原生气泡。本 Mod 不发任何自定义包。
+	var sync_out := _is_online_authority()
 	pm.color = COLOR_SPIKE if text == _msg_spike else COLOR_PASS
 	pm.modulate.a = 0.0
 	pm.text = clipped
-	# 只在本机显示：原版 ServerProcessor 依据 should_sync_message 决定是否放进联机同步包
-	pm.should_sync_message = false
+	pm.should_sync_message = sync_out
 	_bubbles[speaker.get_instance_id()] = {"text": clipped, "elapsed": 0.0}
 	# 与 BetterQuickChat 弹幕模式共存：BQC 监听 on_message_change，仅在它处于弹幕模式时补发（气泡模式下不触发原版淡入协程）
 	if _bqc != null and is_instance_valid(_bqc) and str(_bqc.get("_mode")) == "danmaku":
 		if not pm.on_message_change.is_connected(_on_bubble_changed):
 			pm.on_message_change.connect(_on_bubble_changed)
 		pm.on_message_change.emit()
-		# 原版 message_change()（同样挂在该信号上）会把 should_sync_message 置 true；立刻清掉，保证不留同步标记
-		pm.should_sync_message = false
+		# 原版 message_change()（同样挂在该信号上）会把 should_sync_message 置 true：
+		# 联机权威端保留 true 交给原版打包；离线/非权威端清回 false，保证不留同步标记。
+		pm.should_sync_message = sync_out
 
 
 func _on_bubble_changed() -> void:

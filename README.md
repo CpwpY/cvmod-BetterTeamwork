@@ -1,7 +1,7 @@
-# 配合喊话（BetterTeamwork）0.1.1
+# 配合喊话（BetterTeamwork）0.2.0
 
 > 给《赛博排球》**0.73.1 / 0.73.2（均实测）** 的原版人机配一个“提前开口”的队友：**第二次触球前约 0.3 秒**，用原版快捷气泡告诉你它这一下要**扣球**还是**传球**。  
-> 0.1.1 是 0.73.2 兼容性更新：触发/预测/气泡逻辑与 0.1.0 完全相同，只升版本号并更新配置、文档与 0.73.2 实测声明（见 [CHANGELOG.md](CHANGELOG.md)）。
+> **0.2.0 新增联机支持**：房主（权威端）装本 Mod 时，用原版可靠同步包把自己队伍 AI 的喊话气泡带给**全房间**；房主没装时，装了本 Mod 的**非房主玩家**也可以在自己本机做本地回退预测（只有自己看得到）；两边都装时以房主同步为准、非房主本机回退自动暂停不重复。离线玩法与 0.1.x 完全一致（见 [CHANGELOG.md](CHANGELOG.md)）。
 
 - 扣球 → **「我来」**（原版青色 `#92FFFF`）
 - 传球 / 垫传 / 高传 → **「进攻」**（原版红色 `#FF0000`）
@@ -17,11 +17,18 @@
 3. 看到 AI 头顶冒出青色「我来」= 它预判这一下要扣球；红色「进攻」= 它预判这一下要传/垫/高传。
 4. 气泡出现后约 0.3 秒会看到它真正触球；气泡本身按原版节奏淡入 0.5 秒、保持 3 秒、淡出 1 秒。
 
+**联机时怎么用（0.2.0）**：
+
+- **推荐：房主装本 Mod。** 房主在房间里只要装好（房主的联机对局里 Mod 自动生效），房主自己队伍的 AI 要二触时，喊话会通过**原版可靠同步包**发给全房间——其他玩家**装不装本 Mod 都能看到**这些原生气泡（BQC 弹幕模式下会自然变成弹幕）。
+- **房主没装、只有你（非房主）装了**：你会在**自己的屏幕上**看到自己队伍 AI 的本地预测气泡（只在本机显示、不发网络包，别人看不到）。
+- **房主和你都装了**：以房主同步为准；你的本机回退一旦收到房主同步来的本队 AI 喊话就自动暂停（本局不再本地生成），不会双份刷屏。
+- 默认只报**自己占着槽位的那支队伍**的 AI；观战/没选人时不喊。房主的 `online_mode` 可选 `own`（默认）/ `all`（两队都喊，适合观战/直播）/ `off`（联机关闭）；非房主客户端自己的 `online_mode: off` 或 `online_client_fallback: false` 可关闭本地回退（见 [二·五](#二五联机怎么工作020-新增)）。
+
 > **这是预测，不是原版预告。** 原版 AI 在“决定扣还是传”的那一刻（离触球往往只剩 0.1–0.25 秒）才知道结果，而且条件在最后 0.3 秒内仍可能翻转；本 Mod 是把 0.3 秒前的状态外推、按原版规则提前判断，因此**不是每一下都准，也不是每一下都恰好提前 0.3 秒**。实测数字全在下面，好的坏的都写出来。
 
 ---
 
-## 二、0.1.0 实际覆盖了什么
+## 二、实际覆盖了什么（离线 / 联机共用同一套预测）
 
 | 场景 | 是否会喊 | 由谁喊、喊什么 | 说明 |
 |---|---|---|---|
@@ -31,9 +38,29 @@
 | 三触扣球、后排攻、发球、一传/防守/拦网/救球、二次球以外的其他触球 | ❌ 不喊 | — | 0.3 秒前触球者/结果不稳定，0.1.0 选择沉默；三触扣球预告留待后续版本 |
 | 玩家自己操控的角色 | ❌ 不喊 | — | 只给 `State.AI` 且 `ai_enabled` 的人机喊 |
 | 非默认角色（重炮、自由人等） | ❌ 不喊 | — | 0.1.0 只标定默认三人队：二传 / 副攻 / 主攻 |
-| 联机对局 | ❌ 不启用 | — | 纯本机功能，见第六节 |
+| 联机对局 · 房主（权威端） | ✅ 0.2.0 新增 | 房主自己队伍（`online_mode: own`，默认；`all` 则两队都报）的 AI 喊话 | 原版可靠包同步给全房间，其他人装不装都能看到；`off` 关闭联机 |
+| 联机对局 · 非房主客户端 | ✅ 0.2.0 新增（本地回退） | 自己队伍（`Game.cur_player.team`）的 AI；只在本机显示 | 房主没发同步时生效；一旦收到房主同步的本队 AI 喊话就暂停。`online_client_fallback: false` 或 `online_mode: off` 关闭 |
+| 联机对局 · 对面队伍的 AI | ❌ 不喊 | — | `own` 模式只报自己队伍；房主 `all` 模式才会两队都报（房主 `all` 下，非房主客户端收到对面 AI 的同步气泡，但客户端自己的回退仍只报本队） |
 
 “指定二触人”就是原版 `team.pass_ball_player`：队伍里 `set_ball_order` 最高、且还没触球（`!is_hit`）、没被禁用（`!disabled`）的那个人。
+
+---
+
+## 二·五、联机怎么工作（0.2.0 新增）
+
+**没有自定义网络包、没有新协议。** 全部复用原版机制：
+
+1. **房主（权威端）**：`ServerProcessor.is_authority_packing()` 为真。本 Mod 在给 AI 写气泡时把该球员 `player_message.should_sync_message = true`（只在权威端）；原版 `ServerProcessor.build_player_reliable_data()` 在每个 30Hz 同步拍里遍历**双方所有球员**，看到这个标记就把 `msg = {message: clip(text,5), color:[r,g,b,a]}` 放进权威可靠包，并把标记清回 `false`；`sync_reliable_data()` 广播给全房间（LAN/ENet、Steam、专用服走的是同一段原版代码）。原版可靠通道负责重传；本 Mod **不在原版之后再次置位或重复发包**。
+2. **非房主客户端（显示方）**：原版 `_apply_player_sync()` 对非本机球员收到 `msg` 时写 `player_message.message = clip(...)` 与 `.color` → 原版 `message_change()` 气泡（0.5s 淡入 / 3s 保持 / 1s 淡出）。客户端上方 AI 的 `is_local=false`，客户端自己的可靠打包只处理 `cur_player`，所以远端 AI 的 `should_sync_message`（被原版 `message_change()` 置 true）不会被客户端回传；实测客户端发往房主的包 0 条带 `msg`。
+3. **房主默认只报自己队伍**（`online_mode: own`）：房主自己的 `Game.cur_player` 必须**真正占着房间表里的槽位**（`heroes[team*1000+slot].player_id == peer_id`、`state==Player`、`is_local`）才算“自己的队伍”；不靠裸的 `Game.cur_player != null`（原版教学/演示流程可能在开局前临时给它赋值）。观战/没选人 → 本局静默。`all` = 两队都报；`off` = 联机完全不生效。
+4. **非房主客户端的本地回退**（`online_client_fallback: true`，默认开）：只有本机装了本 Mod、且本机不是权威端时才启用。它用**同步来的**球/球员状态（`RoundManager.ball` 的位置/速度/`hit_times`/`is_service`/`is_falled`/`is_in`/`is_block`、`team.pass_ball_player`、远端球员的位置/速度/`is_hit`/`state`/`name`、`action_node.can_second_atk`）跑**同一套** 0.3 秒预测，只给**自己队伍**的远端 AI（`is_local==false && state==AI`，不再要求 `action_node.ai_enabled`——那是本机人机开关，对远端 AI 不适用）写本机 `PlayerMessage`，并像离线房主那样自己驱动淡入淡出；`should_sync_message` 始终 `false`，**不发任何网络包、不改服务端/原版状态**。观战/无主队不喊；客户端自己的 `online_mode: off` 关闭全部联机功能，`online_client_fallback: false` 只关闭回退。
+5. **两边都装时怎么不重复**：客户端每帧检查自己队伍的远端 AI——只要看到任一人的 `player_message.should_sync_message == true`（这只可能来自房主同步的 `msg`：本 Mod 自己写回退气泡时恒为 false）就**锁存 `_host_sync_seen=true` 暂停本地回退**（本局不再生成），并把正被同步接管的那只本地气泡从自驱动列表里移除，交给原版 tween。`Game.is_online_game_started` 变回 false（结束/退出）或 Mod 重载时清零锁存；下一局重新判断。
+   - 房主在 team1、客户端在 team2（且房主 `online_mode: own`）时：房主同步的是 team1 的 AI，客户端回退报的是 team2 的 AI，**两边互不重叠、可以同时工作**：客户端会同时看到房主同步来的对面 AI 气泡（原版显示）+ 自己队伍 AI 的本机回退气泡。
+   - 房主 `online_mode: all`（或两人同队）时，房主同步覆盖到客户端自己队伍的 AI：客户端回退在收到**第一条本队同步**后锁存暂停。第一条同步到达之前，客户端回退可能已经先本地发了一条（实时 LAN 下见第七节实测数字；若房主同步先到则不会重复）。
+
+---
+
+## 三、实测数字一：离线（0.73.1 九局主验证 + 0.73.2 六局兼容复验）
 
 ---
 
@@ -175,6 +202,36 @@ Apocalypse 的「我来」只有 20 条样本（该难度下二触扣球更多�
 
 ---
 
+### 3.7 联机实测（0.2.0 新增，真实双实例 LAN/ENet，0.73.2 恢复源工程）
+
+**环境与方式**：`proj_0732`（0.73.2 恢复源码 + 仅 3 个 Windows Steam DLL 的无头 Godot 4.6 工程）启动**两个独立进程**（各有独立 APPDATA 与 `user://mods`）：房主进程 `Net.select_hall(LAN)` → `Net.create_room()`（真实 ENet 服务端 127.0.0.1:42420/42421）；客机进程 `Net.join_room(ip=127.0.0.1, port)`（真实 ENet 客户端，独立 peer id；房主 `is_authority=true`——恢复源里 LAN/Steam 建房本身不置该位，官方 `tools/online_start_probe.gd` 也是显式置位）→ 房主选人（或当观众）→ `Game.start_game_online()` → 双方进入同一场 3v3 在线对局；客机可当观众或选人。探针 `probes/online_lan_probe.gd`（以普通 mod 方式加载，只读观察）在房主端核对每条喊话的 `should_sync_message`、原版 `ServerProcessor` 实际 `broadcast` 的可靠包里的 `msg`（文字/颜色）与打包后标记清 0；在客机端订阅远端 AI 的 `PlayerMessage`、BQC 弹幕、`send_reliable_data("to_host")`（检查是否回传 `msg`）以及本机回退的 `callout_emitted`。`--fixed-fps 60` 跑得比实时快（适合同步/去重/队伍过滤），**实时 60Hz**（去掉 `--fixed-fps`）用于回退预测的提前量与锁存时序。全部是本机回环 LAN/ENet；**不是 Steam 大厅、不是公网/跨机、不是 Android 真机**。完整 19 行矩阵（含每行日志路径与数字）在证据 `online_matrix_0732.md` / `online_matrix_0732.json`；**19 个场景全部 PASS（0 FAIL）**。
+
+| 场景（日志名） | 组合 / 模式 | 结果（实测数字） |
+|---|---|---|
+| ① 房主装、客机不装 · 房主 team1（`lan_t1_final`） | 房主 BT `own`，客机无 mod（观众） | 11 机会 → **8 条**；8/8 置位并进权威包（文字/颜色正确，发出→进包 1–2 帧），`pkt_msg=8`、重复 0、打包后残留 0、结束静默窗 0；客机收到 **8/8**，原生气泡 32/32 相位检查通过；房主端可见气泡只在 team1（2061 帧）、team2=0 |
+| ② 房主在 team2（`lan_t2_final`） | 房主 BT `own`，客机无 mod | 17 机会 → **15 条**；15/15 打包；客机 RX 15/15、气泡 60/60；房主可见只在 team2（3916 帧）、team1=0 |
+| ③ 双方都是观众（`lan_spec_final`） | 房主 BT `own`（team0）、客机 BT（未选人） | 房主 **0 条**、0 包带 msg；客机装了 mod 也不激活（`_is_active` 为真 0 帧）、0 回退、0 RX |
+| ④ 房主 `online_mode: all`（`lan_all_final`） | 房主 BT `all`，客机无 mod | 17 机会 → **8 条（两队都有）**；8/8 打包；客机 RX 8/8、气泡 32/32；房主端两队都可见（t1/t2=1308/780 帧） |
+| ⑤ 房主 BQC 弹幕 + 客机无 mod（`lan_bqc_dm_hostonly_final`） | 房主 BT+BQC(danmaku)，客机无 mod | 12 机会 → **9 条**；9/9 打包；房主 BQC 弹幕 9/9；客机（无 BQC）收到 9 条原生气泡 36/36 通过 |
+| ⑥ 房主 BQC 气泡 + 客机无 mod（`lan_bqc_bub_hostonly_final`） | 房主 BT+BQC(bubble)，客机无 mod | 16 机会 → **13 条**；13/13 打包；客机原生气泡 52/52 通过 |
+| ⑦ 房主不装、客机装（`lan_fb_only_rt` / `_rt2` / `_long`，实时） | 房主无 mod（观众），客机 BT 选 team2（MainAtker / SubAtker / SubAtker 300 秒） | 房主 0 条、0 包带 msg、可见气泡 0 帧（客机本地回退不泄漏到房主）；客机本地回退 **2+2+2=6 条**（全是自己队伍 AI），**6/6 与实际触球一致**、预测类型全对；提前量 216–316 ms（均值 245.8 ms、中位 226 ms）；回退气泡 8/8 × 3 组相位检查通过；客机发往房主 `msg` 0 条 |
+| ⑧ 双方都装 · 分属两队（`lan_fb_opp_rt2`，实时） | 房主 BT `own`（team1 slot2）、客机 BT（team2 SubAtker） | 房主 3 机会 → **2 条 team1**（2/2 打包；房主端只显示 team1）；客机 RX **2/2**（team1，原生气泡 8/8）+ **本机回退 3 条 team2**（预测 3/3，提前量 202–233 ms，回退气泡 10/10 通过，另 2 个采样落在终局 MATCH_ENDED 之后属截断）；无锁存（两队不重叠）；房主端 team2 可见帧 0；回传 msg 0 |
+| ⑨ 双方都装 · 房主 `all` 覆盖客机队（`lan_fb_latch_rt` / `_rt2` / `_sameall_rt`，实时） | 房主 BT `all`（观众 / t1 slot2 / t1 slot3），客机 BT（team2 SubAtker） | 房主分别 **3 / 6 / 1 条**同步；客机 RX **3/3、6/6、1/1**；客机回退在首条同步到达前各先发 **1 条**（与房主同一文案：我来/我来、进攻/进攻、我来/我来 → 相反文本冲突 0），随即锁存（latch=1）；**锁存之后本地回退 0 条**；本地气泡被同步接管（从自驱动列表移除、原生 tween 继续，`fb_bubble_stale=1`）；回传 msg 0 |
+| ⑩ 结束 → 重新选人 → 重开（`lan_restart_all_rt`，实时，2 小局） | 房主 BT `all`（观众）+ 客机 BT，两次 `start_game_online` | 房主 5 条（第 1 局 1、第 2 局 4），5/5 打包；客机 RX 5/5；客机本局回退 0 条（两局都是房主同步先到）；**latch 2 次（每局 1 次）、重置 2 次**；两局结束后 90 帧静默窗 `new_calls=0,new_pkt_msg=0,flags_now=0`；客机 started/ended 2/2；无过期气泡/同步标记残留 |
+| ⑪ 客机回退 + BQC 弹幕（房主不装，`lan_fb_bqc_dm_rt`，实时） | 房主无 mod，客机 BT+BQC(danmaku) | 客机本地回退 **2 条** → 本地 BQC 弹幕 **2/2**（标签含 我来/进攻）；原生气泡被 BQC 隐藏属其行为；RX 0；回传 msg 0 |
+| ⑫ 双方 BQC 弹幕（`lan_bqc_both_dm_rt2`，实时） | 房主 BT+BQC(dm) `own`（team1 slot2）、客机 BT+BQC(dm)（team2 SubAtker） | 房主 5 机会 → **4 条 team1**，4/4 打包、房主弹幕 4/4；客机 RX **4**（同步 → 弹幕 4 条）+ 本机回退 **7 条 team2**（本地弹幕 7 条）→ 客机弹幕合计 **11/11**；回退预测 7 条中 5 条与实际触球一致、2 条相反（0.25 s 短提前量下的模型误判，不是同步冲突）；无锁存（两队不重叠）、回传 0 |
+| ⑬ 双方 BQC 气泡（`lan_bqc_both_bub_rt2`，实时） | 房主 BT+BQC(bubble) `own`（team1 slot2）、客机 BT+BQC(bubble) | 该局房主 3 次机会全部沉默（0 条）→ 客机 RX 0；客机回退 **3 条**（气泡 12/12 通过，预测 3/3 对，提前量 216–372 ms），无弹幕 |
+| ⑭ 客机关闭回退（`lan_fb_off_rt` / `lan_fb_flagoff_rt`，实时） | 房主无 mod；客机 BT 且 `online_mode: off` / `online_client_fallback: false` | 两种情况均：客机回退 **0 条**、RX 0、`_is_active` 为真 0 帧；房主 0 条 |
+
+**回退预测的整体数字（实时 LAN，共 24 条本地回退喊话）**：与实际触球对齐后 **22/24 一致（91.7%）**；仅房主不装的 6 条为 6/6；提前量均值 **0.244 s**、中位 **0.226 s**、范围 0.196–0.372 s；22/24 落在 0.3±0.1 s、5/24 落在 0.3±0.05 s。比离线/房主同步的 0.28–0.29 s 短约 40–60 ms（客户端看到的是 30Hz 同步来的状态，反应略晚），**没有偏早**，个别 0.35–0.37 s 属偏晚。样本量小（小人机队友被真人占位时二触机会本来就少），数字只说明趋势，不是稳定保证。
+
+**离线回归（0.2.0 最终文件）**：
+- **Steam 0.73.1 真实 `game.exe`**（`r_020_0731`，8000 帧，diff 3）：日志 `[BetterTeamwork] loaded v0.2.0 … online=own client_fallback=true`；37 次机会 → **28 条气泡、27 条正确（96.4%）**（我来 4/5、进攻 23/23）；气泡 28/28、`should_sync_message` 残留 0、脚本错误 0、参考实现 28/28；提前量均值 0.230 s（该小样本随机波动）。
+- **0.73.2 恢复源工程离线**（`r_020_0732`，16000 帧，diff 2）：75 次机会 → **42 条、36 条正确（85.7%）**；气泡 42/42、同步标记残留 0、Mod 相关脚本/解析错误 0（仅 1 条后台教程基线）、参考实现 41/42；提前量均值 0.279 s、0.3±0.1 s 97.2%（正确气泡 n=36）。
+- 离线候选条件仍是原逻辑（离线/权威端要求 `is_local` + `ai_enabled`），实测气泡/残留/错误与 0.1.1 一致。
+
+---
+
 ## 四、0.3 秒是怎么算的
 
 不是“固定延迟 0.3 秒再补发”，也不是事后倒推：
@@ -229,17 +286,24 @@ Apocalypse 的「我来」只有 20 条样本（该难度下二触扣球更多�
 
 ---
 
-## 六、只在本机显示 / 联机 / 与 BetterQuickChat 共存
+## 六、只在本机显示 / 联机同步与本地回退 / 与 BetterQuickChat 共存
 
-### 只在本机
+### 离线与房主（权威端）
 
-- 本 Mod **不发任何网络包**、不碰网络协议、不调用任何同步/RPC 接口。
-- 原版 `ServerProcessor` 是否把 `player_message` 放进同步包只看 `should_sync_message`；本 Mod 在每次写气泡后都把它置 `false`（包括 BQC 弹幕模式下补发 `on_message_change` 后立刻清掉）。0.73.1 九局 + 0.73.2 六局验证每一帧检查所有球员的该标记，**0 次残留**。
-- **联机对局不启用**：`Game.is_online_game_started == true` 时整个 Mod 不触发（已在 0.73.1/0.73.2 单测门控）。所以其他玩家**看不到**这些喊话；它不是“联机可见”的快捷消息，也不会冒充原版联机快捷消息。0.1.0/0.1.1 没有做联机实测，也没有做“让其他人也看到”的功能。
+- 离线：**不发任何网络包**、不碰网络协议、不调用任何同步/RPC 接口；每次写气泡后 `should_sync_message` 恒为 `false`。0.73.1 九局 + 0.73.2 六局 + 0.2.0 离线回归逐帧检查所有球员，**0 次残留**。
+- 联机权威端（房主/主机）：本 Mod 只在给 AI 写气泡时把该球员的 `should_sync_message` 置 `true`，**其余全部交给原版** `ServerProcessor.build_player_reliable_data()`（30Hz 权威可靠包）打包并自动清回 `false`。本 Mod **不发任何自定义包、不改协议、不重复置位**；实测每次喊话只进包一次（`dupes=0`、`unexpected=0`；打包延迟通常 1–2 帧，若原版慢动作使 `Engine.time_scale<1`，原版同步 Timer 变慢，标记会等到原版打包时才清 0——实测 `pkt_msg == calls`、结束/重开静默窗 `new_pkt_msg=0, flags_now=0`）。
+- 房主 `online_mode: own`（默认）只报自己真正占槽的队伍；`all` 两队都报；`off` 联机不激活（0 条、0 标记、0 打包）。
+
+### 非房主客户端（0.2.0 新增：本地回退）
+
+- 客户端装了本 Mod 且 `online_client_fallback: true`（默认）时，若本机不是权威端，会用**同步来的**球/球员状态给自己队伍（自己真正占槽的 `Game.cur_player.team`）的远端 AI 做同一套 0.3 秒预测，只写**本机** `PlayerMessage` 并自驱动淡入淡出，`should_sync_message` 始终 `false`；**不发任何网络包**（实测客机发往房主的可靠包 0 条带 `msg`）。观战/没选人静默；`online_mode: off` 或 `online_client_fallback: false` 关闭。
+- **只有自己看得到**：房主没装本 Mod 时，客机的本地回退不会出现在房主或其他人屏幕上（实测房主端可见气泡帧 = 0）。非房主无法通过原版可靠包把 AI 气泡发给别人——**要让全房间都看到，必须房主装本 Mod**。
+- **与房主同步共存**：若房主也装了，客机每帧检查自己队伍远端 AI 的 `player_message.should_sync_message`（只有房主同步的 `msg` 经原版 `message_change()` 会把它置 true；本 Mod 写回退时恒 false）；一旦看到就**锁存暂停本地回退**（本局不再生成），并把被同步接管的本地气泡从自驱动列表移除、交给原版 tween；结束/重开/重载后锁存清零。实测：房主 `all` 覆盖客机队的 3 局里，锁存之后本地回退 **0 次**；仅首条同步到达前客机先本地发过 1 条（3 次，均与房主同文案，没有相反文本覆盖）；重开两局 latch 2 次/重置 2 次、重复 0 次。房主 `own` 且两队不同时，房主同步报房主队、客机回退报客机队，互不重叠可同时工作（实测客机同时收到对面 AI 的 2 条同步气泡与自家 AI 的 3 条本地回退气泡）。
+- **已知原版现象（非本 Mod 造成、也不由本 Mod 修复）**：① 客机远端 AI 收到同步气泡后，它的 `should_sync_message` 被原版 `message_change()` 置 true 并保持——客机的非权威打包只处理 `cur_player`，所以不会回传（实测 0 条），无害；② 同一球员在 4.5 秒内被连喊两次时，客机用的是原版 `message_change()` 协程，旧的淡出 tween 可能把新气泡提前压暗（本 Mod 在房主/离线端自驱动 alpha 来避开，但客机上的同步气泡与原版所有快捷消息一样走原版协程）；③ 房主 `end_game` 后客机 `time_scale=0`，原版淡出 tween 未设 `ignore_time_scale`，正在淡出的原生气泡会停在原地。
 
 ### 与 BetterQuickChat（BQC）共存
 
-本机 BQC 2.2.2 实测（0.73.1 与 0.73.2）：
+本机 BQC 2.2.2 实测（0.73.1 与 0.73.2 离线；0.73.2 联机）：
 
 | 场景 | 结果 |
 |---|---|
@@ -247,7 +311,13 @@ Apocalypse 的「我来」只有 20 条样本（该难度下二触扣球更多�
 | 0.73.1 + BQC **弹幕模式**（`user://BetterQuickChat.json`: `mode=danmaku`, `alpha=0.60`, `filter_non_original=false`，14000 帧） | 73 条喊话、44 条实际消息：BQC 隐藏原生气泡（BQC 自身行为，所以本 Mod 的气泡检查 0/44 属预期），44/44 条都在 BQC 弹幕层生成“球员名：我来/进攻”的弹幕；`should_sync_message` 0 残留。首次弹幕联调（`w_bqc2`）曾因原版 `message_change()` 把 `should_sync_message` 置 true 而出现 41 次残留（每条弹幕 1 次），最终版在该信号后立刻清零并复测 0 次（`w_bqc2b`）。 |
 | 0.73.2 + BQC **气泡模式**（9000 帧，最终 0.1.1 包体） | 47 次判定→24 条气泡：气泡 24/24 正常，sync 0（`g_bqc1`）。 |
 | 0.73.2 + BQC **弹幕模式**（9000 帧，同一份 danmaku 配置，最终 0.1.1 包体） | 54 次判定→27 条实际消息：BQC 弹幕层命中 27/27，sync 0，原生气泡被 BQC 隐藏属预期（`g_bqc2`）。 |
+| 0.73.2 **联机** · 房主 BQC **弹幕** / 客机不装（`lan_bqc_dm_hostonly_final`） | 房主 12 机会→9 条同步：房主 BQC 弹幕 9/9；客机无 BQC 收到 9 条原生气泡，相位检查 36/36 通过。 |
+| 0.73.2 **联机** · 房主 BQC **气泡模式** / 客机不装（`lan_bqc_bub_hostonly_final`） | 房主 16 机会→13 条同步：客机原生气泡 52/52 通过，无弹幕。 |
+| 0.73.2 **联机** · 客机**本地回退 + BQC 弹幕**（房主不装，`lan_fb_bqc_dm_rt`） | 客机回退 2 条 → BQC 弹幕 2/2（标签含 我来/进攻）；原生气泡被 BQC 隐藏属预期；RX 0。 |
+| 0.73.2 **联机** · **双方 BQC 弹幕** + 房主同步 / 客机回退（`lan_bqc_both_dm_rt2`） | 房主 5 机会→4 条 team1：4/4 打包、房主弹幕 4/4；客机 RX 4（同步弹幕 4）+ 本机回退 7（本地弹幕 7）= 弹幕 11/11；无锁存（两队不同）。 |
+| 0.73.2 **联机** · **双方 BQC 气泡模式**（`lan_bqc_both_bub_rt2`） | 该局房主 3 次机会全沉默（0 条）→ 客机 RX 0；客机本机回退 3 条气泡 12/12 通过，无弹幕。 |
 
+- 联机弹幕模式下：房主端 `_say()` 仍会触发 BQC 的 `on_message_change` 生成房主端弹幕，同时把 `should_sync_message` 保留为 true 交给原版打包；客机收到同步 `msg` 后原版 `message_change()` 触发 BQC 钩子，在客机本地生成弹幕；客机本地回退自己 emit `on_message_change` 时只影响本机 BQC/气泡，不会进网络包。实测双方弹幕模式下客机弹幕数 = 同步 4 + 本机回退 7 = 11，全部命中。
 - 弹幕模式下本 Mod 需要触发 BQC 的 `on_message_change` 钩子（BQC 靠它生成弹幕），所以会检测 BQC 节点及其 `_mode=="danmaku"` 状态；气泡模式下不触发。BQC 的弹幕样式/不透明度/轨道/过滤由 BQC 自己控制；`filter_non_original=true` 时“我来/进攻”属于原版快捷消息，不会被 BQC 过滤。
 - 若 BQC 弹幕不透明度设得很低（默认 0.10），看起来会很淡——那是 BQC 的设置，不是本 Mod 的气泡透明度。
 - 其他 Mod 若也监听 `on_message_change`，在气泡模式下不会收到本 Mod 的事件（本 Mod 直接驱动原生气泡）；目前没有发现因此产生的问题。
@@ -256,53 +326,56 @@ Apocalypse 的「我来」只有 20 条样本（该难度下二触扣球更多�
 
 ## 七、已知限制（请先看这一节）
 
-1. **实测版本是 0.73.1 与 0.73.2**。0.73.1：真实 Steam PC 可执行文件，9 局 32000 帧为主验证/标定口径；0.73.2：官方 Android APK 恢复源码 + 仅补 Windows Steam 插件的副本，用 Godot 4.6 Windows 无头工程跑 6 局 16000 帧 + 生命周期 + BQC 共存，**不是 Android 真机、不是 Steam 0.73.2 客户端**。0.73.0 的 `action_node.gd` / `MainAtker.gd` / `SubAtker.gd` 与 0.73.1 有差异（0.73.1 新增了副攻跟随起跳快攻、主攻/副攻按传球类型的目标判定等），**0.73.0 未实测，不保证表现一致**。手机真机未测。
-2. **没有真实 GUI 截图，也没有人工看屏验证**。所有证据来自无头对局：探测 Mod 在真实场景树里读取 `PlayerMessage` 节点（`text/message/color/modulate.a/visible`）与引擎触球事件日志；0.73.2 在最小启动宿主里由原版 `LevelManager` 自动跑后台 `发球教程` 会额外留下 1 条与 Mod 无关的基线报错（无 Mod 基线同样出现）。封面为原创排版示意（不是伪造的游戏截图）。真实有窗口运行时的观感（字体大小/位置与其它 UI 的遮挡）未人工确认。
+1. **实测版本是 0.73.1 与 0.73.2**。0.73.1：真实 Steam PC 可执行文件，9 局 32000 帧为主验证/标定口径，0.2.0 又做了 8000 帧离线回归；0.73.2：官方 Android APK 恢复源码 + 仅补 Windows Steam 插件的副本，用 Godot 4.6 Windows 无头工程跑离线 6 局 16000 帧 + 生命周期 + BQC 共存，0.2.0 又做了离线回归、真实双实例 LAN/ENet 联机矩阵（同机两个 Godot 进程，`--fixed-fps 60` 与实时 60Hz 两种方式）——**不是 Android 真机、不是 Steam 0.73.2 客户端，也不是 Steam 大厅/公网/跨机联机**。Steam 0.73.1 只做了离线回归：本机单账号无法开 Steam 大厅，但 0.73.1/0.73.2 的 `ServerProcessor`（`msg` 路径逐行一致，仅 0.73.2 多 backRowJumpZone 同步）、`Local`、`Net`、`NetMessages`、`player_message`、`RoomState` 同源码，故联机方案对两者一致，**0.73.1 联机未实机验证**。0.73.0 的 `action_node.gd` / `MainAtker.gd` / `SubAtker.gd` 与 0.73.1 有差异，**0.73.0 未实测，不保证表现一致**。手机真机未测。
+2. **没有真实 GUI 截图，也没有人工看屏验证**。所有证据来自无头对局：探测 Mod 在真实场景树里读取 `PlayerMessage` 节点（`text/message/color/modulate.a/visible`）、监听原版 `ServerProcessor.send_reliable_data` 广播包与触球事件日志；0.73.2 在最小启动宿主里由原版 `LevelManager` 自动跑后台 `发球教程` 会额外留下 1 条与 Mod 无关的基线报错（无 Mod 基线同样出现）。封面为原创排版示意（不是伪造的游戏截图）。真实有窗口运行时的观感（字体大小/位置与其它 UI 的遮挡、联机时气泡在网络延迟/丢包下的实际手感）未人工确认。
 3. **预测准确率有限**：0.73.1 九局整体 87.4%，「我来」75.7%，「进攻」89.8%；0.73.2 六局整体 87.7%，「我来」69.6%，「进攻」91.1%。0.73.1 主攻二触扣球只有 38.7% 的事件能听到正确的「我来」（22.7% 听到反的「进攻」，36% 静默）；0.73.2 主攻二触扣球 18 次里 6 次正确（33.3%，5 次反 27.8%，6 次静默 33.3%，样本很小）。原因见 3.6：很多扣球条件到触球前 0.1–0.2 秒才成立，0.3 秒前本质上不可确定；且统计里的 `on_player_atk(Normal/Kill)` 还包含拦网/弹反后的连续触球（不是二触选择）。本 Mod 不硬报，所以静默多、错报少一些。
 4. **副攻快球覆盖很弱**：0.73.1 401 次副攻二触快球只有 46 次（11.5%）由副攻提前喊中；0.73.2 122 次里 17 次（13.9%）；其余多数静默或被主攻/二传的气泡“抢话”，这是归属模型置信度门限导致的，仍是本版本最明显的缺口之一。
 5. **三触扣球、后排攻、发球、一传/拦网/救球未覆盖**，这些场景不出声；不是“漏发 bug”，是 0.1.x 主动不报。
 6. **提前量不是精确 0.3 秒**：0.73.1 均值 0.288 s、中位 0.267 s；0.73.2 均值 0.286 s、中位 0.267 s；两版均约 8 成在 0.3±0.1 s，但有长尾（0.73.1 最大 2.4 秒，0.73.2 最大 2.77 秒）及快球偏短（0.73.2 仅快球来源 17 条均值 0.202 s、中位 12 帧 0.2 秒；0.73.1 中位 0.20 秒）。这是基于接近速度估计的固有波动。
 7. **只覆盖默认三人队与主攻/二传二触 + 副攻快球**；其它角色（Shooter/Eater/Builder 等）不触发；玩家操控的角色不触发。换人/阵容变化后若 `pass_ball_player` 是其他角色，同样不触发。
 8. **config 的 `lead_time_seconds` 只标定了 0.3**；自定义文案不影响模型，但会影响可读性（截 5 字）。BQC 的弹幕过滤只认原版 5 条文案，改文案后若在 BQC 里开了“屏蔽非原版”会被过滤——这是 BQC 的行为。
-9. **联机未启用、未实测**；若在联机房间当房主，AI 人机仍然不会喊（门控直接跳过），这是为了绝对不发同步包的保守选择。
-10. **“不改 AI 行为”的佐证是静态审计 + 分布对照**，不是逐帧等价性证明（见第五节：基线自身非确定，无 Mod 两次同种子也在 ~538 帧分叉）。
+9. **联机实测范围与已知现象**：只在同机 0.73.2 恢复源工程双进程 LAN/ENet 回环测过（`--fixed-fps 60` 6 组 + 实时 60Hz 13 组；不是 Steam 大厅/公网/跨机/真机）；房主 `online_mode=all`/两人同队时客机回退与房主同步会覆盖同一批 AI，首条同步到达前客机可能先本地重复 1 条（实测 3 次，均为同一文案；锁存后 0 次；重开两局 0 次；未观察到相反文案互相覆盖或重复 tween）；客机本地回退只有装了 mod 的那台自己看得到，且提前量比离线/房主端短（实测 24 条均值 0.244 s、中位 0.226 s、范围 0.196–0.372 s，多数仍在 0.3±0.1 s，个别偏晚到 0.37 s；预测 22/24 与实际触球类型一致）；样本小（真人占着 MainAtker/SubAtker 时 AI 二触机会本来就少，且自动对局里真人不动）；客机回退依赖 30Hz 同步状态，若网络抖动/丢包会比房主端更不稳（回环 LAN 没有丢包/高延迟测试）；客户端原生气泡的原版淡出协程竞争与“结束瞬间 tween 暂停”见第六节。非房主无法把气泡同步给全房间，必须房主装。
+10. **“不改 AI 行为”的佐证是静态审计 + 分布对照**，不是逐帧等价性证明（见第五节：基线自身非确定，无 Mod 两次同种子也在 ~538 帧分叉）。联机权威端同样只写 `PlayerMessage` 与 `should_sync_message`（原版同步标志），非房主回退只写本机 `PlayerMessage`。
 
 ---
 
 ## 八、证据与复跑
 
-- 原始日志、探针脚本、分析脚本与汇总：**0.1.1 的 0.73.2 兼容证据**在 `D:/dsh-data/bot-workspace/mod_projects/BetterTeamwork_0.1.1_evidence/`；**0.1.0 的 0.73.1 九局主验证证据**仍在 `.../BetterTeamwork_0.1.0_evidence/`（未改动，0.1.1 证据目录也带了 0.73.1 的机读结果）。工作副本与全部中间采样在 `D:/dsh-data/cybervolley-collection/_teamcall_probe/`（0.73.2 为 `runs_0732/`、`proj_0732/`）。
-- `BetterTeamwork_0.1.1_evidence/` 里的文件：
-  - `TEST_SUMMARY.md` / `final_metrics_0732.json` / `verify_metrics_0732.json` / `verify_analyze_0732.log`：0.73.2 全部数字；`final_metrics.json` / `verify_metrics_0731.json` / `coverage_last.json`：0.73.1 九局主验证机读结果。
-  - `runs_0732/g_*/game.out.gz`：0.73.2 六局（N/H/A 各 2 × 16000 帧）完整引擎日志（gzip；含每帧 `TCD|F`、触球 `TCD|E`、气泡 `TCV|CALL`、气泡节点检查 `TCV|BUBBLE`、`TCD|SUMMARY`）；`runs_0732/lifecycle_0732/`、`runs_0732/g_bqc1/`、`runs_0732/g_bqc2/`：0.73.2 生命周期、BQC 气泡/弹幕共存日志；`runs_0732/smoke32_nomod/`：无 Mod 的基线（证明后台教程报错与本 Mod 无关）。
-  - `runs_0731/r_011_0731/`：最终 0.1.1 包体在 Steam 0.73.1 的回归小样；`runs_0731/` 的 0.73.1 九局完整日志在 0.1.0 证据目录。
-  - `static_diff_0731_0732.txt`：0.73.1→0.73.2 依赖文件哈希、`player.gd`/`team.gd` 变更行、API 核对、`cybervolley0732_pc` 组成（仅多 3 个 Windows Steam DLL）。
-  - `probes/`：`verify_probe.gd`、`lifecycle_probe.gd`、`tc_boot.gd/.tscn`（0.73.2 最小启动宿主）；`tools/`：`run_0732_probe.py`、`run_game.py`、参考实现、指标脚本、打包/发布脚本；`data/`：`final_metrics_*.json`、模型参数/缓存等。
-  - `mod_files/`：与最终发布逐字节相同的 5 个文件 + `BetterTeamwork.zip`；`release_betterteamwork_011_final.json`：远端/本地镜像校验结果。
+- 原始日志、探针脚本、分析脚本与汇总：**0.2.0 联机证据**在 `D:/dsh-data/bot-workspace/mod_projects/BetterTeamwork_0.2.0_evidence/`；**0.1.1 的 0.73.2 离线兼容证据**在 `.../BetterTeamwork_0.1.1_evidence/`；**0.1.0 的 0.73.1 九局主验证证据**在 `.../BetterTeamwork_0.1.0_evidence/`（均未改动）。工作副本与全部中间采样在 `D:/dsh-data/cybervolley-collection/_teamcall_probe/`（0.73.2 为 `runs_0732/`、`proj_0732/`）。
+- `BetterTeamwork_0.2.0_evidence/` 里的文件：
+  - `TEST_SUMMARY.md`、`online_matrix_0732.md` / `online_matrix_0732.json`：19 个真实双实例 LAN/ENet 场景的 PASS/FAIL 与数字；`fb_summary_0732.json`：每条本地回退喊话与主机实际触球的配对、提前量、锁存统计。
+  - `runs_0732/lan_*/host/game.out.gz` + `client/game.out.gz`：上述每个联机场景的房主端/客机端完整日志（含 `LANH|CALL/PKT/EV/BUBBLE/SUMMARY`、`LANC|RX/FCALL/FBBUBBLE/DANMAKU/LATCH/SUMMARY`）；`runs_0732/r_020_0732/game.out.gz`：0.73.2 离线回归；`runs_0731/r_020_0731/game.out.gz`：Steam 0.73.1 离线回归。
+  - `data/`：`online_matrix_0732.json`、`fb_summary_0732.json`、`verify_metrics_0732.json` / `verify_rows_0732.json` / `verify_analyze_0732.log`（0.73.2 六局离线基线）、`verify_metrics_0732_r020.json` / `verify_rows_0732_r020.json` / `verify_analyze_r020_0732.log`（0.2.0 离线回归）、`verify_metrics_0731.json` / `final_metrics.json`（0.73.1 九局基线）、`verify_metrics_0731_r020.json` / `verify_rows_0731_r020.json` / `verify_analyze_r020_0731.log`（0.2.0 Steam 回归）、`static_diff_0731_0732.txt`、`package_info.json` 等。
+  - `probes/`：`online_lan_probe.gd`（联机双实例探针）、`online_host_probe.gd`（单进程权威端协议探针）、`verify_probe.gd`、`lifecycle_probe.gd`、`tc_boot.gd/.tscn`；`tools/`：`run_0732_lan.py`、`run_0732_probe.py`、`run_game.py`、`fb_analyze.py`、`online_matrix_summary.py`、打包/发布脚本等；`mod_files/`：5 个最终文件 + `BetterTeamwork.zip`；`release_betterteamwork_020_final.json`。
 - 复跑（在 `D:/dsh-data/cybervolley-collection/_teamcall_probe` 下）：
 
 ```powershell
 $py = "C:\Users\ASUS\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe"
-# 0.73.1（Steam 真实可执行文件；需 --mods BetterTeamwork）
-& $py tools\run_game.py my_run --mods BetterTeamwork --probe verify_probe.gd --frames 32000 --timeout 900 --diff 5
-& $py tools\build_cache.py runs\my_run
-& $py tools\verify_analyze.py my_run --dump
-# 0.73.2（隔离的 0.73.2 恢复源 Godot 工程副本 proj_0732，由 tools/tc_boot.tscn 启动并调用原版 ModLoader）
-& $py run_0732_probe.py my_run32 --frames 16000 --timeout 900 --diff 5
-& $py tools\build_cache.py runs_0732\my_run32
-& $py tools\verify_analyze.py my_run32 --dump
-# 0.73.2 生命周期 / BQC 共存
-& $py run_0732_probe.py my_life32 --probe lifecycle_probe.gd --frames 16000 --timeout 500 --diff 1
-& $py run_0732_probe.py my_bqc1 --mods BetterTeamwork,BetterQuickChat --frames 9000 --timeout 500 --diff 1
-& $py run_0732_probe.py my_bqc2 --mods BetterTeamwork,BetterQuickChat --frames 9000 --timeout 500 --diff 1 --bqc-json bqc_danmaku.json
+# ---- 离线回归 ----
+& $py tools\run_game.py my_run --mods BetterTeamwork --probe verify_probe.gd --frames 8000 --timeout 400 --diff 3
+& $py tools\build_cache.py runs\my_run; & $py tools\verify_analyze.py my_run --dump
+& $py run_0732_probe.py my_run32 --frames 16000 --timeout 900 --diff 2
+& $py tools\build_cache.py runs_0732\my_run32; & $py tools\verify_analyze.py my_run32 --dump
+# ---- 联机：真实双实例 LAN/ENet（房主进程 + 客机进程；两端各自独立 appdata）----
+# ① 房主装、客机不装（own，房主 team1）
+& $py run_0732_lan.py my_lan_t1 --host-mods BetterTeamwork --client-mods none --team 1 --frames 8000
+# ⑧ 双方都装、分属两队（房主 own team1 SubAtker，客机 team2 SubAtker，实时）
+& $py run_0732_lan.py my_lan_opp --host-mods BetterTeamwork --client-mods BetterTeamwork --team 1 --host-slot 2 --client-select 2:2 --frames 5400 --realtime
+# ⑦ 房主不装、客机装（客机本地回退，实时）
+& $py run_0732_lan.py my_lan_fb --host-mods none --client-mods BetterTeamwork --team 0 --client-select 2:2 --frames 4800 --realtime
+# ⑨ 双方都装、房主 all 覆盖客机队（锁存，实时）；加 --phase restart 测结束重开
+& $py run_0732_lan.py my_lan_latch --host-mods BetterTeamwork --client-mods BetterTeamwork --mode all --team 1 --host-slot 2 --client-select 2:2 --frames 5400 --realtime
+# 汇总
+& $py tools\fb_analyze.py my_lan_t1 my_lan_opp my_lan_fb my_lan_latch
+# 把名字加进 tools\online_matrix_summary.py 的 SPEC 后可重出矩阵表
 ```
 
-  `--diff 1/2/5` 对应 Normal/Hard/Apocalypse。两套启动器都只写 D 盘隔离目录，不碰真实用户目录。探针 `verify_probe.gd` 会同时写入 `TCV|CALL`（供分析）并检查气泡节点；它不是发布物，不会随 Mod 安装。
+  `run_0732_lan.py` 的 `--fixed-fps 60`（默认）与 `--realtime`（实时 60Hz，提前量测量用它）都会把日志写到 `runs_0732/<name>/{host,client}/game.out`；`--mode`（房主 online_mode）、`--client-mode`、`--client-fallback`、`--bqc-json`、`--frames2` 等可组合其它场景。探针都是普通 mod 形式加载，不随 Mod 发布。`verify_probe.gd` 的 `--diff 1/2/5` 对应 Normal/Hard/Apocalypse。所有启动器只写 D 盘隔离目录。
 
 ---
 
 ## 九、版本
 
-- 当前版本 **0.1.1**（2026-12-31）：0.73.2 兼容性更新（仅版本号/文档/配置；逻辑与 0.1.0 相同）；变更见 [CHANGELOG.md](CHANGELOG.md)。0.1.0 归档在 `mods/_archive/BetterTeamwork_0.1.0_20261231/`。
+- 当前版本 **0.2.0**（2026-12-31）：联机支持（房主原版可靠同步 + 非房主本地回退 + 共存锁存）；离线逻辑与 0.1.1 相同；变更见 [CHANGELOG.md](CHANGELOG.md)。归档：`mods/_archive/BetterTeamwork_0.1.0_20261231/`、`mods/_archive/BetterTeamwork_0.1.1_20261231/`、`mods/_archive/BetterTeamwork_0.2.0_20261231/`。
 - 作者：CPY；许可：仅供《赛博排球》模组使用与个人学习，不包含游戏本体资源。预测模型参数来自本机真实 0.73.1 对局的只读采样，随 Mod 一并分发。
 - 致谢：BetterQuickChat 作者（弹幕共存接口按其当前实现适配）；本机测试设施 `_bcpc_073_lab`（隔离启动方式）。

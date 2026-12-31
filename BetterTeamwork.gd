@@ -1,5 +1,6 @@
 extends Node
-## BetterTeamwork（配合喊话）0.1.0
+## BetterTeamwork（配合喊话）0.1.1
+## 兼容《赛博排球》0.73.1 与 0.73.2（实测）；0.1.1 相对 0.1.0 仅版本号与文档/兼容声明更新，触发与预测逻辑未改。
 ## 《赛博排球》原版人机二触“传/扣”预告：
 ##   二触前约 0.3 秒，在将要触球的 AI 队友头顶用原版快捷气泡喊出：
 ##     扣球 -> “我来”     传球/垫传/高传 -> “进攻”
@@ -10,7 +11,7 @@ extends Node
 signal callout_emitted(info: Dictionary)
 
 const MOD_TAG := "[BetterTeamwork]"
-const VERSION := "0.1.0"
+const VERSION := "0.1.1"
 const MAX_MESSAGE_LENGTH := 5
 
 const DEFAULT_MSG_SPIKE := "我来"
